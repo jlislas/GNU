@@ -280,6 +280,18 @@ async function cachedGet(url, key) {
   return html;
 }
 
+function playableHref(html) {
+  const links = [...html.matchAll(/href=["']([^"']*\/ver\/[^"']+)["']/gi)];
+  return links.map((match) => match[1]).find((href) => {
+    try {
+      const path = new URL(href, BASE).pathname;
+      return !/^\/ver\/(?:peliculas|series|anime)(?:\/|$)/i.test(path);
+    } catch {
+      return false;
+    }
+  }) || null;
+}
+
 async function pageForRef(ref) {
   let url = absoluteUrl(ref);
   let html;
@@ -293,9 +305,7 @@ async function pageForRef(ref) {
     url = new URL("/proximos-estrenos/" + editorialSlug + "/", parsed.origin).href;
     html = await get(url);
   }
-  const playable = /\/proximos-estrenos\//i.test(new URL(url).pathname)
-    ? /href=["']([^"']*\/ver\/[^"']+)["']/i.exec(html)?.[1]
-    : null;
+  const playable = /\/proximos-estrenos\//i.test(new URL(url).pathname) ? playableHref(html) : null;
   if (playable) {
     const canonical = new URL(playable, url);
     canonical.hash = "";
