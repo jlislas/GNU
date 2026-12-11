@@ -12,8 +12,8 @@ const BASE = SOURCE_BASES[0];
 const CARD_RE = /<a\b(?=[^>]*\bclass="[^"]*\bgnrd-card\b[^"]*")([^>]*)>([\s\S]*?)<\/a>/gi;
 const EP_RE = /<a\s+class="gnrd-epc"\s+href="([^"]+)"[^>]*data-s="(\d+)"[^>]*data-e="(\d+)"[\s\S]*?<span class="gnrd-epc-title">([^<]*)<\/span>/gi;
 const PLAYER_RE = /var\s+_gnrdPid\s*=\s*(\d+)\s*,\s*_gnrdTok\s*=\s*"([a-f0-9]+)"/i;
-const SAFE_SERVER_HOSTS = new Set(["vidara.to", "vidaraa.cc", "voe.sx", "savefiles.com", "bysevepoin.com"]);
-const SERVER_PRIORITY = ["savefiles.com", "vidara.to", "vidaraa.cc", "bysevepoin.com", "voe.sx"];
+const SAFE_SERVER_HOSTS = new Set(["vidara.to", "vidaraa.cc", "voe.sx", "savefiles.com"]);
+const SERVER_PRIORITY = ["savefiles.com", "vidara.to", "vidaraa.cc", "voe.sx"];
 const UPCOMING_RE = /<a\s+class="gnrd-card\s+gnest-ecard"([\s\S]*?)<\/a>/gi;
 
 function text(value) {
@@ -888,8 +888,17 @@ export async function resolve(ref) {
   const separator = String(ref).lastIndexOf("|");
   const pageRef = separator > 0 ? String(ref).slice(0, separator) : String(ref);
   const selected = separator > 0 ? Number(String(ref).slice(separator + 1)) : null;
-  const pageUrl = absoluteUrl(pageRef);
-  const html = await get(pageUrl);
+  let pageUrl = absoluteUrl(pageRef);
+  let html = await get(pageUrl);
+  const playablePageUrl = /\/proximos-estrenos\//i.test(new URL(pageUrl).pathname)
+    ? /href=["']([^"']*\/ver\/[^"']+)["']/i.exec(html)?.[1]
+    : null;
+  if (playablePageUrl) {
+    const canonical = new URL(playablePageUrl, pageUrl);
+    canonical.hash = "";
+    pageUrl = canonical.href;
+    html = await get(pageUrl);
+  }
   const allServers = await playerServers(html, pageUrl);
   if (!allServers.length) {
     const trailer = await captureTrailer(html);
