@@ -280,6 +280,31 @@ async function cachedGet(url, key) {
   return html;
 }
 
+async function pageForRef(ref) {
+  let url = absoluteUrl(ref);
+  let html;
+  try {
+    html = await get(url);
+  } catch (error) {
+    const parsed = new URL(url);
+    const oldVer = /^\/ver\/([^/]+)\/?$/i.exec(parsed.pathname);
+    if (!oldVer || !/^HTTP 404$/.test(String(error && error.message))) throw error;
+    const editorialSlug = oldVer[1].replace(/-\d{4}$/, "");
+    url = new URL("/proximos-estrenos/" + editorialSlug + "/", parsed.origin).href;
+    html = await get(url);
+  }
+  const playable = /\/proximos-estrenos\//i.test(new URL(url).pathname)
+    ? /href=["']([^"']*\/ver\/[^"']+)["']/i.exec(html)?.[1]
+    : null;
+  if (playable) {
+    const canonical = new URL(playable, url);
+    canonical.hash = "";
+    url = canonical.href;
+    html = await get(url);
+  }
+  return { url, html };
+}
+
 function searchUrl(query) {
   return BASE + "/?s=" + encodeURIComponent(String(query || "").trim());
 }
@@ -677,8 +702,7 @@ function pageInfo(html, url) {
 
 export async function episodes(ref) {
   await null;
-  let url = absoluteUrl(ref);
-  let html = await get(url);
+  let { url, html } = await pageForRef(ref);
   const result = [];
   const collectEpisodes = (source) => {
     let match;
@@ -694,14 +718,6 @@ export async function episodes(ref) {
   collectEpisodes(html);
   // Keep old cached catalog references working: Ya estrenadas previously
   // stored /proximos-estrenos/<slug>/, whose playable series page is /ver/…/.
-  if (!result.length && /\/proximos-estrenos\//i.test(new URL(url).pathname)) {
-    const playable = /href=["']([^"']*\/ver\/[^"']+)["']/i.exec(html);
-    if (playable) {
-      url = absoluteUrl(playable[1]);
-      html = await get(url);
-      collectEpisodes(html);
-    }
-  }
   const info = pageInfo(html, url);
   if (!result.length) throw kino.error("not_found", "No hay episodios disponibles");
   result.sort((a, b) => a.season - b.season || a.number - b.number);
@@ -710,8 +726,9 @@ export async function episodes(ref) {
 
 export async function details(ref) {
   await null;
-  const html = await cachedGet(absoluteUrl(ref), "details:" + ref);
-  const info = pageInfo(html, ref);
+  const page = await pageForRef(ref);
+  const html = page.html;
+  const info = pageInfo(html, page.url);
   const genres = [...html.matchAll(/class="gnrd-card-genres"[^>]*>([^<]+)/gi)].map((m) => text(m[1]).split("·")).flat();
   const rating = /aggregateRating[\s\S]*?ratingValue"\s*:\s*([\d.]+)/i.exec(html);
   const backdrop = /https:\/\/image\.tmdb\.org\/t\/p\/w1280\/[^"' ]+/i.exec(html);
@@ -888,17 +905,9 @@ export async function resolve(ref) {
   const separator = String(ref).lastIndexOf("|");
   const pageRef = separator > 0 ? String(ref).slice(0, separator) : String(ref);
   const selected = separator > 0 ? Number(String(ref).slice(separator + 1)) : null;
-  let pageUrl = absoluteUrl(pageRef);
-  let html = await get(pageUrl);
-  const playablePageUrl = /\/proximos-estrenos\//i.test(new URL(pageUrl).pathname)
-    ? /href=["']([^"']*\/ver\/[^"']+)["']/i.exec(html)?.[1]
-    : null;
-  if (playablePageUrl) {
-    const canonical = new URL(playablePageUrl, pageUrl);
-    canonical.hash = "";
-    pageUrl = canonical.href;
-    html = await get(pageUrl);
-  }
+  const page = await pageForRef(pageRef);
+  const pageUrl = page.url;
+  const html = page.html;
   const allServers = await playerServers(html, pageUrl);
   if (!allServers.length) {
     const trailer = await captureTrailer(html);
