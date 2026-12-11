@@ -1,7 +1,7 @@
 {
   "id": "gnu-gnula",
   "name": "Gnu",
-  "version": "0.4.26",
+  "version": "0.4.27",
   "apiVersion": 8,
   "entry": "plugin.js",
   "description": "Películas, series y anime de GNULA HD",
@@ -307,6 +307,6 @@
   ],
   "signature": {
     "authorKey": "d28deb8326c4fe720294a081cacb1efa40c15791e7e8c094cdad6ff94d5ed4d3",
-    "value": "c9813980819fc004b9846c0f66c29d743519c7057ec2fc8374e2903cecce5cf48d6a56dd3f08a1182630598104feaead85a9304936db24b65ffbc599e526cd0f"
+    "value": "c9032d11cab7917d0a3434e83419a2cecc121b6f8c70b2e74de5518e87746662501e9310fc094001dbb917fb478df7628f0f31a6e679d1566a3150ae76ff9603"
   }
 }

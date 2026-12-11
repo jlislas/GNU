@@ -15,6 +15,7 @@ const PLAYER_RE = /var\s+_gnrdPid\s*=\s*(\d+)\s*,\s*_gnrdTok\s*=\s*"([a-f0-9]+)"
 const SAFE_SERVER_HOSTS = new Set(["vidara.to", "vidaraa.cc", "voe.sx", "savefiles.com"]);
 const SERVER_PRIORITY = ["savefiles.com", "vidara.to", "vidaraa.cc", "voe.sx"];
 const UPCOMING_RE = /<a\s+class="gnrd-card\s+gnest-ecard"([\s\S]*?)<\/a>/gi;
+const MONTH_NAMES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 
 function text(value) {
   return String(value || "")
@@ -43,6 +44,15 @@ function upcomingPoster(url) {
   const absolute = absoluteUrl(url);
   if (!/\.webp(?:[?#]|$)/i.test(absolute)) return absolute;
   return "https://i0.wp.com/" + absolute.replace(/^https?:\/\//i, "").split("?")[0];
+}
+
+function releaseGroup(value) {
+  const match = /(?:^|\s)(\d{1,2})\s+([A-Za-zÁÉÍÓÚáéíóúÑñ]+)\s+(\d{4})(?:$|\s)/i.exec(String(value || ""));
+  if (!match) return { key: "unknown", label: "Fecha no indicada" };
+  const month = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+    .findIndex((name) => match[2].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").startsWith(name));
+  if (month < 0) return { key: match[3] + "-00", label: match[3] };
+  return { key: match[3] + "-" + String(month + 1).padStart(2, "0"), label: MONTH_NAMES[month] + " " + match[3] };
 }
 
 function itemFromCard(url, title, poster, year, rating) {
@@ -163,6 +173,7 @@ function upcomingCards(html, type, mode) {
       title: text(titleMatch[1]),
       kind: kindMatch && kindMatch[1] === "serie" ? "series" : "movie",
       year: yearMatch ? yearMatch[1] : undefined,
+      releaseGroup: releaseGroup(dateMatch && dateMatch[1]),
       poster: upcomingPoster(imageMatch[1]),
     });
   }
@@ -371,6 +382,7 @@ export async function section({ tab }) {
   const cleanItem = (item) => {
     const clean = { ...item };
     delete clean.siteGenres;
+    delete clean.releaseGroup;
     return clean;
   };
   if (["tendencia-semanal", "tendencia-hoy"].includes(chosen)) {
@@ -393,6 +405,20 @@ export async function section({ tab }) {
     const all = await classifyCatalogItems(upcomingCards(html, "all", mode));
     const movies = all.filter((item) => item.kind === "movie");
     const series = all.filter((item) => item.kind === "series");
+    if (chosen === "estrenadas") {
+      const grouped = new Map();
+      for (const item of all) {
+        const group = item.releaseGroup || { key: "unknown", label: "Fecha no indicada" };
+        if (!grouped.has(group.key)) grouped.set(group.key, { label: group.label, movie: [], series: [] });
+        grouped.get(group.key)[item.kind === "series" ? "series" : "movie"].push(cleanItem(item));
+      }
+      const rows = [];
+      for (const [key, group] of [...grouped.entries()].sort(([a], [b]) => b.localeCompare(a))) {
+        if (group.movie.length) rows.push({ id: "estrenadas-movie-" + key, title: "Películas estrenadas · " + group.label, ref: "upcoming:released:pelicula", items: group.movie });
+        if (group.series.length) rows.push({ id: "estrenadas-series-" + key, title: "Series estrenadas · " + group.label, ref: "upcoming:released:serie", items: group.series });
+      }
+      return { tabs, tab: chosen, rows: rows.slice(0, 16) };
+    }
     return {
       tabs,
       tab: chosen,
@@ -558,7 +584,7 @@ function screenPage(tab, rows, query = "", searchItems = [], searchFailed = fals
   } else if (tab !== "buscar") {
     if (slides.length === 1) body.push(heroCard(slides[0]));
     if (slides.length > 1) body.push({ type: "PageView", key: "featured", autoPlayMs: 6000, children: slides.map(heroCard) });
-    for (const row of rows.slice(0, 10)) {
+    for (const row of rows.slice(0, 16)) {
       if (!row.items || !row.items.length) continue;
       body.push({
         type: "titleRail",
