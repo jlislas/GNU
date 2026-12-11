@@ -151,12 +151,12 @@ function upcomingCards(html, type, mode) {
     if (!hrefMatch || !titleMatch || !imageMatch) continue;
     if (type && type !== "all" && mode !== "released" && kindMatch && kindMatch[1] !== type) continue;
     const editorialRef = absoluteUrl(hrefMatch[1]);
+    const yearMatch = /(\d{4})/.exec(dateMatch ? dateMatch[1] : "");
     const ref = mode === "released"
-      ? BASE + "/ver/" + slugFromUrl(editorialRef) + "/"
+      ? BASE + "/ver/" + slugFromUrl(editorialRef) + (yearMatch ? "-" + yearMatch[1] : "") + "/"
       : editorialRef;
     if (seen.has(ref)) continue;
     seen.add(ref);
-    const yearMatch = /(\d{4})/.exec(dateMatch ? dateMatch[1] : "");
     out.push({
       id: slugFromUrl(ref),
       ref,
