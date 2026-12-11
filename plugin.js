@@ -677,19 +677,32 @@ function pageInfo(html, url) {
 
 export async function episodes(ref) {
   await null;
-  const url = absoluteUrl(ref);
-  const html = await get(url);
-  const info = pageInfo(html, url);
+  let url = absoluteUrl(ref);
+  let html = await get(url);
   const result = [];
-  let match;
-  while ((match = EP_RE.exec(html))) {
-    result.push({
-      season: Number(match[2]),
-      number: Number(match[3]),
-      title: text(match[4]) || `Episodio ${match[2]}x${match[3]}`,
-      ref: absoluteUrl(match[1]),
-    });
+  const collectEpisodes = (source) => {
+    let match;
+    while ((match = EP_RE.exec(source))) {
+      result.push({
+        season: Number(match[2]),
+        number: Number(match[3]),
+        title: text(match[4]) || `Episodio ${match[2]}x${match[3]}`,
+        ref: absoluteUrl(match[1]),
+      });
+    }
+  };
+  collectEpisodes(html);
+  // Keep old cached catalog references working: Ya estrenadas previously
+  // stored /proximos-estrenos/<slug>/, whose playable series page is /ver/…/.
+  if (!result.length && /\/proximos-estrenos\//i.test(new URL(url).pathname)) {
+    const playable = /href=["']([^"']*\/ver\/[^"']+)["']/i.exec(html);
+    if (playable) {
+      url = absoluteUrl(playable[1]);
+      html = await get(url);
+      collectEpisodes(html);
+    }
   }
+  const info = pageInfo(html, url);
   if (!result.length) throw kino.error("not_found", "No hay episodios disponibles");
   result.sort((a, b) => a.season - b.season || a.number - b.number);
   return { series: { title: info.title, poster: info.poster }, episodes: result };
